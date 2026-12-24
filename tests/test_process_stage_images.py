@@ -326,11 +326,16 @@ async def test_model_selects_reply_boundaries_before_length_limit(
 
     async def run(runner, turn, max_steps):
         harness.captured.append(runner)
-        chunks = ["<|seg|>一。二。<|", "seg|><|seg|>三\r\n ", "\r\n四\n五。"]
+        parts = [
+            ["<|seg|>"],
+            ["一。二。三。"],
+            ["<|seg|>四。五。<|", "seg|><|seg|>六\r\n ", "\r\n七\n八。"],
+        ]
         if runner.streaming:
-            for text in chunks:
-                turn.emit(TextDelta(message_id="m", part_index=0, text=text))
-        content = (PlainOutput(text="".join(chunks)),)
+            for index, chunks in enumerate(parts):
+                for text in chunks:
+                    turn.emit(TextDelta(message_id="m", part_index=index, text=text))
+        content = tuple(PlainOutput(text="".join(chunks)) for chunks in parts)
         turn.emit(MessageCompleted(message_id="m", content=content))
         return TurnResult(content=content)
 
@@ -346,9 +351,10 @@ async def test_model_selects_reply_boundaries_before_length_limit(
     assert harness.captured[0].streaming is streaming
     assert harness.captured[0].req.system_prompt.count("<|seg|>") == 1
     assert [call.args[0].get_plain_text() for call in event.send.await_args_list] == [
-        "Bot: 一。二",
-        "三",
-        "四\n五",
+        "Bot: 一。二。三",
+        "四。五",
+        "六",
+        "七\n八",
     ]
 
 

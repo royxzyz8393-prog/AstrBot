@@ -255,16 +255,21 @@ class ResultDecorateStage(Stage):
                 self.enable_segmented_reply
                 and event.get_platform_name() not in SEGMENTED_REPLY_EXCLUDED_PLATFORMS
             )
+            # A boundary anywhere in the reply overrides automatic splitting.
             use_boundaries = (
-                can_segment and self.model_controlled and result.is_llm_result()
+                can_segment
+                and self.model_controlled
+                and result.is_llm_result()
+                and any(
+                    isinstance(comp, Plain) and _MODEL_BOUNDARY.search(comp.text)
+                    for comp in result.chain
+                )
             )
             # A leading separator must not turn the prefix into its own bubble.
             prefix = self.reply_prefix
-            if prefix:
+            if prefix and not use_boundaries:
                 for comp in result.chain:
                     if isinstance(comp, Plain):
-                        if use_boundaries and _MODEL_BOUNDARY.search(comp.text):
-                            break
                         comp.text = prefix + comp.text
                         prefix = ""
                         break
@@ -277,13 +282,8 @@ class ResultDecorateStage(Stage):
                     new_chain = []
                     for comp in result.chain:
                         if isinstance(comp, Plain):
-                            segments = (
-                                _MODEL_BOUNDARY.split(comp.text)
-                                if use_boundaries
-                                else []
-                            )
-                            if len(segments) > 1:
-                                split_response = segments
+                            if use_boundaries:
+                                split_response = _MODEL_BOUNDARY.split(comp.text)
                             elif len(comp.text) > self.words_count_threshold:
                                 # 不分段回复
                                 new_chain.append(comp)
