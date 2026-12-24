@@ -39,6 +39,7 @@ AstrBot 默认配置如下：
         "segmented_reply": {
             "enable": false,
             "only_llm_result": true,
+            "model_controlled": false,
             "interval_method": "random",
             "interval": "1.5,3.5",
             "log_base": 2.6,
@@ -365,10 +366,11 @@ ID 白名单。填写后，将只处理所填写的 ID 发来的消息事件。�
 
 - `enable`: 是否启用分段回复。默认为 `false`。
 - `only_llm_result`: 是否仅对 LLM 生成的回复进行分段。默认为 `true`。
+- `model_controlled` 默认为 `false`。启用分段回复并打开此选项后，内置 Agent 会提示模型用空行或 `<|seg|>` 分隔气泡。单个换行不作为分隔标记。模型未指定边界时沿用 `split_mode`。不支持原生流式的平台会等当前消息生成完毕再分段发送，原生流式和实时语音回复不受影响。
 - `interval_method`: 分段间隔方法。可选值为 `random` 和 `log`。默认为 `random`。
 - `interval`: 分段间隔时间，仅在 `interval_method` 为 `random` 时适用。填写两个逗号分隔的数字，表示最小和最大间隔时间（单位：秒）。默认为 `"1.5,3.5"`。
 - `log_base`: 对数基底，仅在 `interval_method` 为 `log` 时适用。默认为 `2.6`。
-- `words_count_threshold`: 分段回复的字数上限。只有字数小于此值的消息才会被分段，超过此值的长消息将直接发送（不分段）。默认为 `150`。
+- `words_count_threshold` 默认为 `150`。超过此字数时跳过正则和分段词规则，模型指定的分段仍然生效。
 - `split_mode`: 分段模式。可选值为 `regex`（正则表达式）和 `words`（分段词列表）。默认为 `regex`。
 - `regex`: 用于分段的正则表达式。默认按成对引号和括号外的中文句号分段，保留引号和括号内的标点。
 - `split_words`: 分段词列表，当 `split_mode` 为 `words` 时适用，检测到列表中的任意词即分段。默认为 `["。", "？", "！", "~", "…"]`。

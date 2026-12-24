@@ -14,6 +14,7 @@ from astrbot.core.agent_input import (
 )
 from astrbot.core.agent_output import present_turn
 from astrbot.core.agent_output_content import chain_from_content
+from astrbot.core.config.default import SEGMENTED_REPLY_EXCLUDED_PLATFORMS
 from astrbot.core.llm_error_messages import (
     LLM_ERROR_CODE_EXTRA_KEY,
     LLM_ERROR_MESSAGE_EXTRA_KEY,
@@ -155,6 +156,17 @@ class InternalAgentSubStage(Stage):
             if event.get_extra("enable_streaming") is not None:
                 streaming = bool(event.get_extra("enable_streaming"))
             input.streaming = streaming
+            live = event.get_extra("action_type") == "live"
+            segmented = self.ctx.astrbot_config["platform_settings"]["segmented_reply"]
+            model_controlled = (
+                segmented["enable"]
+                and segmented["model_controlled"]
+                and not live
+                and emit_output
+                and event.get_platform_name() not in SEGMENTED_REPLY_EXCLUDED_PLATFORMS
+                and not (streaming and event.platform_meta.support_streaming_message)
+            )
+            event.set_extra("_model_controlled_segmentation", model_controlled)
             show_reasoning = self.show_reasoning
             if event.get_extra("enable_reasoning") is not None:
                 show_reasoning = bool(event.get_extra("enable_reasoning"))
@@ -183,7 +195,8 @@ class InternalAgentSubStage(Stage):
                     logger.debug("Skipped new Agent turn: session queue is full")
                     return
             active_event_registry.register_agent_stop_callback(event, turn.request_stop)
-            stream_to_general = (
+            # A later boundary can override earlier punctuation in the same message.
+            stream_to_general = (streaming and model_controlled) or (
                 self.unsupported_streaming_strategy == "turn_off"
                 and not event.platform_meta.support_streaming_message
             )
@@ -198,7 +211,6 @@ class InternalAgentSubStage(Stage):
                 buffer_intermediate_messages=self.buffer_intermediate_messages,
                 context=self.ctx.plugin_manager.context,
             )
-            live = event.get_extra("action_type") == "live"
             if live and emit_output:
                 provider = (
                     await self.ctx.plugin_manager.context.get_using_tts_provider_async(

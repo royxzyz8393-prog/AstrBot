@@ -192,6 +192,13 @@ async def build_main_agent(
         req.system_prompt += f"\n{TOOL_CALL_PROMPT_SKILLS_LIKE_MODE}\n"
     if event.get_extra("action_type") == "live":
         req.system_prompt += f"\n{LIVE_MODE_SYSTEM_PROMPT}\n"
+    elif event.get_extra("_model_controlled_segmentation"):
+        req.system_prompt += (
+            "\nIn chat replies, separate bubbles with a blank line or <|seg|>. "
+            "To keep several sentences in a single bubble, put the marker only "
+            "at the end. Without a separator, automatic splitting applies. "
+            "Never put the marker in tool arguments.\n"
+        )
     req.system_prompt += search_instructions
 
     # Final model selection happens after captioning, so only remaining images count.

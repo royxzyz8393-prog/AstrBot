@@ -158,6 +158,46 @@ async def test_default_reply_segmentation(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("settings", "kind", "reply", "expected"),
+    [
+        ({}, ResultContentType.LLM_RESULT, "a<|seg|>b", ["a<|seg|>b"]),
+        (
+            {"model_controlled": True},
+            ResultContentType.LLM_RESULT,
+            "a。b<|seg|>",
+            ["a。b"],
+        ),
+        ({"model_controlled": True}, ResultContentType.LLM_RESULT, "a。b", ["a", "b"]),
+        (
+            {"model_controlled": True, "split_mode": "words", "split_words": ["!"]},
+            ResultContentType.LLM_RESULT,
+            "a!b",
+            ["a", "b"],
+        ),
+        (
+            {"model_controlled": True, "only_llm_result": False},
+            ResultContentType.GENERAL_RESULT,
+            "a<|seg|>b。c",
+            ["a<|seg|>b", "c"],
+        ),
+    ],
+)
+async def test_model_segmentation_fallback(
+    segmented_reply_context, settings, kind, reply, expected
+):
+    config = segmented_reply_context.astrbot_config
+    config["platform_settings"]["segmented_reply"].update(settings)
+    event = _event("segmentation-fallback")
+    event.set_result(MessageEventResult().message(reply).set_result_content_type(kind))
+    decorate = ResultDecorateStage()
+    await decorate.initialize(segmented_reply_context)
+    async for _ in decorate.process(event):
+        pass
+    assert event.get_result().chain == [Plain(text) for text in expected]
+
+
+@pytest.mark.asyncio
 async def test_reply_uses_context_renderer_and_profile_endpoint(
     segmented_reply_context: PipelineContext,
 ):

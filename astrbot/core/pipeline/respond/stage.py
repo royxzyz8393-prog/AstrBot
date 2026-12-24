@@ -5,6 +5,7 @@ from collections.abc import AsyncGenerator
 
 import astrbot.core.message.components as Comp
 from astrbot.core import logger
+from astrbot.core.config.default import SEGMENTED_REPLY_EXCLUDED_PLATFORMS
 from astrbot.core.message.components import BaseMessageComponent, ComponentType
 from astrbot.core.message.message_event_result import MessageChain, ResultContentType
 from astrbot.core.platform.astr_message_event import (
@@ -166,14 +167,7 @@ class RespondStage(Stage):
         if self.only_llm_result and not result.is_model_result():
             return False
 
-        if event.get_platform_name() in [
-            "qq_official_webhook",
-            "weixin_official_account",
-            "dingtalk",
-        ]:
-            return False
-
-        return True
+        return event.get_platform_name() not in SEGMENTED_REPLY_EXCLUDED_PLATFORMS
 
     def _extract_comp(
         self,

@@ -89,6 +89,12 @@ WEBHOOK_SUPPORTED_PLATFORMS = [
     "mattermost",
 ]
 
+SEGMENTED_REPLY_EXCLUDED_PLATFORMS = {
+    "qq_official_webhook",
+    "weixin_official_account",
+    "dingtalk",
+}
+
 # 默认配置
 DEFAULT_CONFIG = {
     "config_version": 6,
@@ -114,6 +120,7 @@ DEFAULT_CONFIG = {
         "segmented_reply": {
             "enable": False,
             "only_llm_result": True,
+            "model_controlled": False,
             "interval_method": "random",
             "interval": "1.5,3.5",
             "log_base": 2.6,
@@ -1197,6 +1204,9 @@ CONFIG_METADATA_2 = {
                                 "type": "bool",
                             },
                             "only_llm_result": {
+                                "type": "bool",
+                            },
+                            "model_controlled": {
                                 "type": "bool",
                             },
                             "interval_method": {
@@ -4850,6 +4860,14 @@ CONFIG_METADATA_3 = {
                             "platform_settings.segmented_reply.enable": True,
                         },
                     },
+                    "platform_settings.segmented_reply.model_controlled": {
+                        "description": "由模型决定分段",
+                        "hint": "优先按模型给出的空行或分隔标记分段，否则沿用原分段规则。不支持原生流式的平台会等待当前消息生成完毕。原生流式回复不受影响。",
+                        "type": "bool",
+                        "condition": {
+                            "platform_settings.segmented_reply.enable": True,
+                        },
+                    },
                     "platform_settings.segmented_reply.interval_method": {
                         "description": "间隔方法。",
                         "hint": "random 为随机时间，log 为根据消息长度计算，$y=log_<log_base>(x)$，x为字数，y的单位为秒。",
@@ -4879,7 +4897,7 @@ CONFIG_METADATA_3 = {
                     },
                     "platform_settings.segmented_reply.words_count_threshold": {
                         "description": "分段回复字数阈值",
-                        "hint": "分段回复的字数上限。只有字数小于此值的消息才会被分段，超过此值的长消息将直接发送（不分段）。默认为 150",
+                        "hint": "超过此字数时跳过正则和分段词规则。模型指定的分段仍然生效。默认为 150。",
                         "type": "int",
                         "condition": {
                             "platform_settings.segmented_reply.enable": True,

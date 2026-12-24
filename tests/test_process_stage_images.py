@@ -38,12 +38,15 @@ from astrbot.core.astr_agent_runtime.tools.subagent import SUBAGENT_TOOL_NAMES
 from astrbot.core.config.default import DEFAULT_CONFIG
 from astrbot.core.message.components import Image, Plain, Record, Reply
 from astrbot.core.message.mention_render import follow_up_text
+from astrbot.core.message.message_event_result import ResultContentType
 from astrbot.core.pipeline import context_utils
 from astrbot.core.pipeline.preprocess_stage import stage as preprocess
 from astrbot.core.pipeline.process_stage.method.agent_sub_stages import (
     internal,
 )
 from astrbot.core.pipeline.process_stage.stage import ProcessStage
+from astrbot.core.pipeline.respond.stage import RespondStage
+from astrbot.core.pipeline.result_decorate.stage import ResultDecorateStage
 from astrbot.core.platform.astr_message_event import AstrMessageEvent, event_context
 from astrbot.core.platform.astrbot_message import AstrBotMessage, MessageMember
 from astrbot.core.platform.message_type import MessageType
@@ -302,6 +305,79 @@ async def process_event(harness, event, *, preprocess_first=False, stage=None):
                 pass
     assert not event.send.await_count, event.send.await_args_list
     return stage
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("streaming", [False, True])
+async def test_model_selects_reply_boundaries_before_length_limit(
+    harness, streaming, monkeypatch
+):
+    from astrbot.core.agent.events import MessageCompleted
+    from astrbot.core.agent.runtime import TurnResult
+
+    settings = harness.config["platform_settings"]
+    settings["reply_prefix"] = "Bot: "
+    settings["segmented_reply"].update(
+        enable=True, model_controlled=True, words_count_threshold=5, interval="0,0"
+    )
+    event = make_event()
+    event.platform_meta.support_streaming_message = False
+    event.set_extra("enable_streaming", streaming)
+
+    async def run(runner, turn, max_steps):
+        harness.captured.append(runner)
+        chunks = ["<|seg|>一。二。<|", "seg|><|seg|>三\r\n ", "\r\n四\n五。"]
+        if runner.streaming:
+            for text in chunks:
+                turn.emit(TextDelta(message_id="m", part_index=0, text=text))
+        content = (PlainOutput(text="".join(chunks)),)
+        turn.emit(MessageCompleted(message_id="m", content=content))
+        return TurnResult(content=content)
+
+    monkeypatch.setattr(native_session, "execute_native_loop", run)
+    process, decorate, respond = ProcessStage(), ResultDecorateStage(), RespondStage()
+    for stage in (process, decorate, respond):
+        await stage.initialize(harness.ctx)
+    async for _ in process.process(event):
+        if event.get_result():
+            async for _ in decorate.process(event):
+                pass
+            await respond.process(event)
+    assert harness.captured[0].streaming is streaming
+    assert harness.captured[0].req.system_prompt.count("<|seg|>") == 1
+    assert [call.args[0].get_plain_text() for call in event.send.await_args_list] == [
+        "Bot: 一。二",
+        "三",
+        "四\n五",
+    ]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("platform", "enabled", "controlled"),
+    [
+        ("webchat", True, True),
+        ("dingtalk", True, True),
+        ("aiocqhttp", True, False),
+        ("aiocqhttp", False, True),
+    ],
+)
+async def test_segmentation_prompt_requires_eligible_output(
+    harness, platform, enabled, controlled
+):
+    harness.config["platform_settings"]["segmented_reply"].update(
+        enable=enabled, model_controlled=controlled
+    )
+    event = make_event()
+    event.platform_meta.name = platform
+    event.platform_meta.support_streaming_message = platform == "webchat"
+    event.set_extra("enable_streaming", platform != "dingtalk")
+    await process_event(harness, event)
+    assert "<|seg|>" not in harness.captured[0].req.system_prompt
+    if platform != "dingtalk":
+        assert (
+            event.get_result().result_content_type == ResultContentType.STREAMING_FINISH
+        )
 
 
 @pytest.mark.asyncio

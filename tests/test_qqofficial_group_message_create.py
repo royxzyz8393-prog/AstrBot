@@ -939,6 +939,7 @@ async def test_result_decorate_segments_qqofficial_ws_plain_result():
     stage.reply_prefix = ""
     stage.content_safe_check_reply = False
     stage.enable_segmented_reply = True
+    stage.model_controlled = False
     stage.only_llm_result = False
     stage.words_count_threshold = 100
     stage.split_mode = "words"

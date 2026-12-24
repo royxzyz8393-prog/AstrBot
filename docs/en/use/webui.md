@@ -138,6 +138,10 @@ Select `Config` in the sidebar, then choose the profile to edit from the selecto
 
 Under `Ext. → Segmented Reply`, turn on `Enable Segmented Reply` to configure segmentation, intervals, and content cleanup. Turning it off hides the detailed options. Random intervals, the log base, the segmentation regex, and split-word lists also depend on the selected mode.
 
+Turn on `Let the Model Split Replies` to let the model separate bubbles with blank lines or `<|seg|>`. For example, `I'm here. Meet me at the door.<|seg|>Did you bring an umbrella?` keeps the first two sentences together and sends the question separately. A single marker at the end, as in `I'm here. Meet me at the door.<|seg|>`, keeps the entire reply in one bubble. Replies without boundaries follow the usual rules.
+
+This option is off by default. When enabled, platforms without native streaming wait for each message to finish before sending it. Native streams are unaffected.
+
 | Previous location | Current location |
 | --- | --- |
 | AI / Platform / Plugin | AI / Platforms & Messages / Plugin |

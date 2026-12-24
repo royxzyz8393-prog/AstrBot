@@ -1214,6 +1214,10 @@
           "only_llm_result": {
             "description": "Segment Only LLM Results"
           },
+          "model_controlled": {
+            "description": "Let the Model Split Replies",
+            "hint": "Split at blank lines or markers from the model. Use the usual rules only when neither is present. Platforms without native streaming wait for each message to finish. Native streams are unaffected."
+          },
           "interval_method": {
             "description": "Interval Method",
             "hint": "random uses a random delay. log calculates delay by message length: $y=log_{log\\_base}(x)$, where x is word count and y is in seconds."
@@ -1228,7 +1232,7 @@
           },
           "words_count_threshold": {
             "description": "Segmented Reply Word Count Threshold",
-            "hint": "Segmented reply word count threshold. Only messages with less than this number of words will be segmented, and messages with more than this number of words will be sent directly (not segmented)."
+            "hint": "Above this character count, skip regex and split-word rules. Model boundaries still apply. Default is 150."
           },
           "split_mode": {
             "description": "Split Mode",

@@ -7,6 +7,7 @@ from collections.abc import AsyncGenerator
 from itertools import groupby
 
 from astrbot.core import file_token_service, logger
+from astrbot.core.config.default import SEGMENTED_REPLY_EXCLUDED_PLATFORMS
 from astrbot.core.i18n import get_config_locale, translate
 from astrbot.core.message.components import At, Image, Json, Node, Plain, Record, Reply
 from astrbot.core.message.message_event_result import ResultContentType
@@ -23,6 +24,7 @@ from ..stage import Stage, register_stage, registered_stages
 
 _DUAL_OUTPUT_RENDER_TIMEOUT = 3.0
 _T2I_SLOW_RENDER_SECONDS = 3.0
+_MODEL_BOUNDARY = re.compile(r"<\|seg\|>|\r?\n[ \t]*\r?\n")
 
 
 @register_stage
@@ -74,6 +76,9 @@ class ResultDecorateStage(Stage):
         self.only_llm_result = ctx.astrbot_config["platform_settings"][
             "segmented_reply"
         ]["only_llm_result"]
+        self.model_controlled = ctx.astrbot_config["platform_settings"][
+            "segmented_reply"
+        ]["model_controlled"]
         self.split_mode = ctx.astrbot_config["platform_settings"][
             "segmented_reply"
         ].get("split_mode", "regex")
@@ -246,32 +251,44 @@ class ResultDecorateStage(Stage):
             return
 
         if len(result.chain) > 0:
-            # 回复前缀
-            if self.reply_prefix:
+            can_segment = (
+                self.enable_segmented_reply
+                and event.get_platform_name() not in SEGMENTED_REPLY_EXCLUDED_PLATFORMS
+            )
+            use_boundaries = (
+                can_segment and self.model_controlled and result.is_llm_result()
+            )
+            # A leading separator must not turn the prefix into its own bubble.
+            prefix = self.reply_prefix
+            if prefix:
                 for comp in result.chain:
                     if isinstance(comp, Plain):
-                        comp.text = self.reply_prefix + comp.text
+                        if use_boundaries and _MODEL_BOUNDARY.search(comp.text):
+                            break
+                        comp.text = prefix + comp.text
+                        prefix = ""
                         break
 
             # 分段回复
-            if self.enable_segmented_reply and event.get_platform_name() not in [
-                "qq_official_webhook",
-                "weixin_official_account",
-                "dingtalk",
-            ]:
+            if can_segment:
                 if (
                     self.only_llm_result and result.is_model_result()
                 ) or not self.only_llm_result:
                     new_chain = []
                     for comp in result.chain:
                         if isinstance(comp, Plain):
-                            if len(comp.text) > self.words_count_threshold:
+                            segments = (
+                                _MODEL_BOUNDARY.split(comp.text)
+                                if use_boundaries
+                                else []
+                            )
+                            if len(segments) > 1:
+                                split_response = segments
+                            elif len(comp.text) > self.words_count_threshold:
                                 # 不分段回复
                                 new_chain.append(comp)
                                 continue
-
-                            # 根据 split_mode 选择分段方式
-                            if self.split_mode == "words":
+                            elif self.split_mode == "words":
                                 split_response = self._split_text_by_words(comp.text)
                             else:  # regex 模式
                                 try:
@@ -308,7 +325,8 @@ class ResultDecorateStage(Stage):
                                         self.content_cleanup_rule = None
                                 seg = seg.strip()
                                 if seg:
-                                    new_chain.append(Plain(seg))
+                                    new_chain.append(Plain(prefix + seg))
+                                    prefix = ""
                         else:
                             # 非 Plain 类型的消息段不分段
                             new_chain.append(comp)
